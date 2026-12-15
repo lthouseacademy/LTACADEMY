@@ -1,0 +1,184 @@
+"use client";
+
+import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { useUser } from "@/lib/useUser";
+import { parseVideo } from "@/lib/video";
+
+type Sibling = { id: string; title: string; sort_order: number };
+type Data = {
+  lesson: { id: string; title: string; description: string | null; video_url: string | null };
+  moduleTitle: string;
+  course: { title: string; slug: string } | null;
+  siblings: Sibling[];
+};
+
+function LessonContent() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const { user, loading } = useUser();
+  const uid = user?.id;
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!uid) {
+      router.replace(`/register?next=${encodeURIComponent(`/lesson/${id}`)}`);
+      return;
+    }
+    let cancelled = false;
+
+    (async () => {
+      const { data: l, error } = await supabase
+        .from("lessons")
+        .select("id,title,description,video_url,module_id,modules(id,title,courses(title,slug))")
+        .eq("id", id)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error || !l) {
+        setError("გაკვეთილი ვერ მოიძებნა ან ჩაკეტილია");
+        return;
+      }
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const mod: any = Array.isArray(l.modules) ? l.modules[0] : l.modules;
+      const course: any = Array.isArray(mod?.courses) ? mod.courses[0] : mod?.courses;
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+
+      const { data: sib } = await supabase
+        .from("lessons")
+        .select("id,title,sort_order")
+        .eq("module_id", l.module_id)
+        .order("sort_order");
+      if (cancelled) return;
+
+      setError(null);
+      setData({
+        lesson: {
+          id: l.id,
+          title: l.title,
+          description: l.description,
+          video_url: l.video_url,
+        },
+        moduleTitle: mod?.title ?? "",
+        course: course ? { title: course.title, slug: course.slug } : null,
+        siblings: (sib ?? []) as Sibling[],
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, loading, id, router]);
+
+  if (error) return <p className="p-8 text-center text-red-400">{error}</p>;
+  if (!data || data.lesson.id !== id) {
+    return <p className="p-8 text-center text-white/60">იტვირთება...</p>;
+  }
+
+  const { lesson, moduleTitle, course, siblings } = data;
+  const video = parseVideo(lesson.video_url);
+  const idx = siblings.findIndex((s) => s.id === lesson.id);
+  const prev = idx > 0 ? siblings[idx - 1] : null;
+  const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-12">
+      <Link
+        href={course ? `/course/${course.slug}` : "/"}
+        className="text-sm text-white/60 hover:text-brand"
+      >
+        ← {course ? course.title : "ყველა კურსი"}
+      </Link>
+      {moduleTitle && <p className="mt-4 text-sm text-white/50">{moduleTitle}</p>}
+      <h1 className="mt-1 text-3xl font-bold text-brand">{lesson.title}</h1>
+
+      <div className="mt-6">
+        {video?.kind === "youtube" || video?.kind === "vimeo" ? (
+          <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+            <iframe
+              src={video.src}
+              title={lesson.title}
+              className="h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+          </div>
+        ) : video?.kind === "file" ? (
+          <video
+            src={video.src}
+            controls
+            className="aspect-video w-full rounded-2xl border border-white/10 bg-black"
+          />
+        ) : video?.kind === "link" ? (
+          <a
+            href={video.src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
+          >
+            ვიდეოს გახსნა ახალ ფანჯარაში
+          </a>
+        ) : (
+          <p className="rounded-2xl border border-white/10 bg-surface p-6 text-white/60">
+            ამ გაკვეთილს ვიდეო ჯერ არ აქვს დამატებული.
+          </p>
+        )}
+      </div>
+
+      {lesson.description && (
+        <p className="mt-6 whitespace-pre-line text-white/80">{lesson.description}</p>
+      )}
+
+      <div className="mt-8 flex justify-between gap-3">
+        {prev ? (
+          <Link
+            href={`/lesson/${prev.id}`}
+            className="rounded-lg border border-white/20 px-4 py-2 text-sm hover:bg-white/10"
+          >
+            ← წინა
+          </Link>
+        ) : (
+          <span />
+        )}
+        {next && (
+          <Link
+            href={`/lesson/${next.id}`}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-black hover:opacity-90"
+          >
+            შემდეგი →
+          </Link>
+        )}
+      </div>
+
+      {siblings.length > 1 && (
+        <div className="mt-10 rounded-2xl border border-white/10 bg-surface p-6">
+          <h2 className="mb-3 font-semibold">მოდულის გაკვეთილები</h2>
+          <ul className="space-y-2">
+            {siblings.map((s, i) => (
+              <li key={s.id}>
+                <Link
+                  href={`/lesson/${s.id}`}
+                  className={s.id === lesson.id ? "text-brand" : "text-white/80 hover:text-brand"}
+                >
+                  {i + 1}. {s.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function LessonPage() {
+  return (
+    <Suspense fallback={<p className="p-8 text-center text-white/60">იტვირთება...</p>}>
+      <LessonContent />
+    </Suspense>
+  );
+}

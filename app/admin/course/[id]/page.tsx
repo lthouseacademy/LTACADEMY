@@ -166,6 +166,9 @@ function LessonRow({ lesson, onMsg, onReload }: Common & { lesson: Lesson }) {
         <button onClick={remove} disabled={busy} className={btnDanger}>
           წაშლა
         </button>
+        <Link href={`/lesson/${lesson.id}`} className={btnGhost}>
+          ნახვა
+        </Link>
       </div>
     </div>
   );

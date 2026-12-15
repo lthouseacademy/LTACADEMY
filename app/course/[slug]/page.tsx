@@ -97,7 +97,9 @@ function CourseContent() {
                   {m.lessons?.length ? (
                     m.lessons.map((l, i) => (
                       <li key={l.id}>
-                        {i + 1}. {l.title}
+                        <Link href={`/lesson/${l.id}`} className="hover:text-brand">
+                          {i + 1}. {l.title}
+                        </Link>
                       </li>
                     ))
                   ) : (
