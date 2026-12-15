@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SITE_NAME } from "@/lib/config";
 import { supabase } from "@/lib/supabase";
-import { useUser } from "@/lib/useUser";
+import { useIsAdmin } from "@/lib/useUser";
 
 export default function Header() {
-  const { user, loading } = useUser();
+  const { user, userLoading: loading, isAdmin } = useIsAdmin();
   const router = useRouter();
 
   async function logout() {
@@ -36,6 +36,14 @@ export default function Header() {
         <nav className="flex items-center gap-3">
           {loading ? null : user ? (
             <>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="rounded-lg bg-brand/15 px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/25"
+                >
+                  ადმინი
+                </Link>
+              )}
               <span className="hidden text-sm text-white/70 sm:inline">{name}</span>
               <button
                 onClick={logout}

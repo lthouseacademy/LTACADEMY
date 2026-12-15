@@ -29,3 +29,19 @@ npm run dev
 
 Deploy-ის შემდეგ Supabase -> Authentication -> URL Configuration-ში
 Site URL-ად და Redirect URLs-ში ჩაწერე Vercel-ის მისამართი.
+
+## ადმინის გვერდი
+
+`/admin` გვერდზე შესვლა შეუძლია მხოლოდ მომხმარებელს, რომლის `profiles.role` არის `admin`.
+ადმინობას ამოწმებს ბაზაში `public.is_admin()` ფუნქცია და RLS პოლისები (`courses_admin`, `modules_admin`, `lessons_admin`).
+
+როლის მიცემა (Supabase SQL Editor):
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = (select id from auth.users where email = 'ელფოსტა@example.com');
+```
+
+ადმინის გვერდიდან შეიძლება კურსების, მოდულებისა და გაკვეთილების დამატება, შეცვლა, გამოქვეყნება და წაშლა.
+ახალი კურსი და მოდული ავტომატურად გამოუქვეყნებელია, სანამ ადმინი არ ჩართავს.
