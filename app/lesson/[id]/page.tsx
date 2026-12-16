@@ -11,7 +11,12 @@ import { parseVideo } from "@/lib/video";
 
 type Sibling = { id: string; title: string; sort_order: number };
 type Data = {
-  lesson: { id: string; title: string; description: string | null; video_url: string | null };
+  lesson: {
+    id: string;
+    title: string;
+    description: string | null;
+    video_url: string | null;
+  };
   moduleTitle: string;
   course: { title: string; slug: string } | null;
   siblings: Sibling[];
@@ -36,7 +41,9 @@ function LessonContent() {
     (async () => {
       const { data: l, error } = await supabase
         .from("lessons")
-        .select("id,title,description,video_url,module_id,modules(id,title,courses(title,slug))")
+        .select(
+          "id,title,description,video_url,module_id,modules(id,title,courses(title,slug))",
+        )
         .eq("id", id)
         .maybeSingle();
       if (cancelled) return;
@@ -46,7 +53,9 @@ function LessonContent() {
       }
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const mod: any = Array.isArray(l.modules) ? l.modules[0] : l.modules;
-      const course: any = Array.isArray(mod?.courses) ? mod.courses[0] : mod?.courses;
+      const course: any = Array.isArray(mod?.courses)
+        ? mod.courses[0]
+        : mod?.courses;
       /* eslint-enable @typescript-eslint/no-explicit-any */
 
       const { data: sib } = await supabase
@@ -85,6 +94,7 @@ function LessonContent() {
   // ბმული (YouTube/Vimeo/mp4) ან ფაილის გზა B2-ზე (მაგ. LTAcademy/python/1.mp4)
   const isStored = raw !== "" && !/^https?:\/\//i.test(raw);
   const video = isStored ? null : parseVideo(raw);
+  const hasVideo = isStored || video !== null;
   const idx = siblings.findIndex((s) => s.id === lesson.id);
   const prev = idx > 0 ? siblings[idx - 1] : null;
   const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
@@ -97,43 +107,54 @@ function LessonContent() {
       >
         ← {course ? course.title : "ყველა კურსი"}
       </Link>
-      {moduleTitle && <p className="mt-4 text-sm text-white/50">{moduleTitle}</p>}
+      {moduleTitle && (
+        <p className="mt-4 text-sm text-white/50">{moduleTitle}</p>
+      )}
       <h1 className="mt-1 text-3xl font-bold text-brand">{lesson.title}</h1>
 
-      <div className="mt-6">
-        {isStored ? (
-          <SecureVideo key={lesson.id} lessonId={lesson.id} title={lesson.title} />
-        ) : video?.kind === "youtube" || video?.kind === "vimeo" ? (
-          <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
-            <iframe
+      {hasVideo && (
+        <div className="mt-6">
+          {isStored ? (
+            <SecureVideo
+              key={lesson.id}
+              lessonId={lesson.id}
+              title={lesson.title}
+            />
+          ) : video?.kind === "youtube" || video?.kind === "vimeo" ? (
+            <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+              <iframe
+                src={video.src}
+                title={lesson.title}
+                className="h-full w-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            </div>
+          ) : video?.kind === "file" ? (
+            <VideoPlayer
+              key={lesson.id}
               src={video.src}
               title={lesson.title}
-              className="h-full w-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
+              storageKey={lesson.id}
             />
-          </div>
-        ) : video?.kind === "file" ? (
-          <VideoPlayer key={lesson.id} src={video.src} title={lesson.title} storageKey={lesson.id} />
-        ) : video?.kind === "link" ? (
-          <a
-            href={video.src}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
-          >
-            ვიდეოს გახსნა ახალ ფანჯარაში
-          </a>
-        ) : (
-          <p className="rounded-2xl border border-white/10 bg-surface p-6 text-white/60">
-            ამ გაკვეთილს ვიდეო ჯერ არ აქვს დამატებული.
-          </p>
-        )}
-      </div>
+          ) : video?.kind === "link" ? (
+            <a
+              href={video.src}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
+            >
+              ვიდეოს გახსნა ახალ ფანჯარაში
+            </a>
+          ) : null}
+        </div>
+      )}
 
       {lesson.description && (
-        <p className="mt-6 whitespace-pre-line text-white/80">{lesson.description}</p>
+        <p className="mt-6 whitespace-pre-line text-white/80">
+          {lesson.description}
+        </p>
       )}
 
       <div className="mt-8 flex justify-between gap-3">
@@ -165,7 +186,11 @@ function LessonContent() {
               <li key={s.id}>
                 <Link
                   href={`/lesson/${s.id}`}
-                  className={s.id === lesson.id ? "text-brand" : "text-white/80 hover:text-brand"}
+                  className={
+                    s.id === lesson.id
+                      ? "text-brand"
+                      : "text-white/80 hover:text-brand"
+                  }
                 >
                   {i + 1}. {s.title}
                 </Link>
@@ -180,7 +205,9 @@ function LessonContent() {
 
 export default function LessonPage() {
   return (
-    <Suspense fallback={<p className="p-8 text-center text-white/60">იტვირთება...</p>}>
+    <Suspense
+      fallback={<p className="p-8 text-center text-white/60">იტვირთება...</p>}
+    >
       <LessonContent />
     </Suspense>
   );
