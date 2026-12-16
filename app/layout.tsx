@@ -12,6 +12,13 @@ const noto = Noto_Sans_Georgian({
 export const metadata: Metadata = {
   title: SITE_NAME,
   description: SITE_TAGLINE,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({
