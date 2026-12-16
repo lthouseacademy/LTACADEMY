@@ -5,6 +5,8 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
+import SecureVideo from "@/components/SecureVideo";
+import VideoPlayer from "@/components/VideoPlayer";
 import { parseVideo } from "@/lib/video";
 
 type Sibling = { id: string; title: string; sort_order: number };
@@ -79,7 +81,10 @@ function LessonContent() {
   }
 
   const { lesson, moduleTitle, course, siblings } = data;
-  const video = parseVideo(lesson.video_url);
+  const raw = lesson.video_url?.trim() ?? "";
+  // ბმული (YouTube/Vimeo/mp4) ან ფაილის გზა B2-ზე (მაგ. LTAcademy/python/1.mp4)
+  const isStored = raw !== "" && !/^https?:\/\//i.test(raw);
+  const video = isStored ? null : parseVideo(raw);
   const idx = siblings.findIndex((s) => s.id === lesson.id);
   const prev = idx > 0 ? siblings[idx - 1] : null;
   const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
@@ -96,7 +101,9 @@ function LessonContent() {
       <h1 className="mt-1 text-3xl font-bold text-brand">{lesson.title}</h1>
 
       <div className="mt-6">
-        {video?.kind === "youtube" || video?.kind === "vimeo" ? (
+        {isStored ? (
+          <SecureVideo key={lesson.id} lessonId={lesson.id} title={lesson.title} />
+        ) : video?.kind === "youtube" || video?.kind === "vimeo" ? (
           <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
             <iframe
               src={video.src}
@@ -108,11 +115,7 @@ function LessonContent() {
             />
           </div>
         ) : video?.kind === "file" ? (
-          <video
-            src={video.src}
-            controls
-            className="aspect-video w-full rounded-2xl border border-white/10 bg-black"
-          />
+          <VideoPlayer key={lesson.id} src={video.src} title={lesson.title} storageKey={lesson.id} />
         ) : video?.kind === "link" ? (
           <a
             href={video.src}

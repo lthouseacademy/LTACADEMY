@@ -153,7 +153,7 @@ function LessonRow({ lesson, onMsg, onReload }: Common & { lesson: Lesson }) {
           <input type="number" value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} className={inputCls} />
         </Label>
       </div>
-      <Label text="ვიდეოს ბმული (video_url)">
+      <Label text="ვიდეო: ბმული (YouTube/mp4) ან ფაილის გზა, მაგ. LTAcademy/python/1.mp4">
         <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} className={inputCls} />
       </Label>
       <Label text="აღწერა">
@@ -266,7 +266,7 @@ function ModuleCard({ mod, onMsg, onReload }: Common & { mod: Mod }) {
           <Label text="ახალი გაკვეთილი">
             <input required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} className={inputCls} />
           </Label>
-          <Label text="ვიდეოს ბმული (არასავალდებულო)">
+          <Label text="ვიდეო: ბმული ან ფაილის გზა (არასავალდებულო)">
             <input value={newVideo} onChange={(e) => setNewVideo(e.target.value)} className={inputCls} />
           </Label>
           <button disabled={busy} className={btnGhost}>
