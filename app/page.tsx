@@ -22,7 +22,11 @@ function PromoVideo({ url, title }: { url: string | null | undefined; title: str
 
   if (video?.kind === "drive" || video?.kind === "youtube" || video?.kind === "vimeo") {
     return (
-      <div className={box}>
+      <div className={`${box} relative`}>
+        {/* Google Drive-ის ჩაშენებულ ვიდეოში "ახალ ფანჯარაში გახსნის" ღილაკს ვფარავთ */}
+        {video.kind === "drive" && (
+          <div aria-hidden className="absolute right-0 top-0 z-10 h-16 w-16 bg-black" />
+        )}
         <iframe
           src={video.src}
           title={title}
