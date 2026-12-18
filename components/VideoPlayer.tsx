@@ -21,6 +21,8 @@ type Props = {
   onRefresh?: () => Promise<string | null>;
   // გამოიძახება, როცა ვიდეო (თითქმის) ბოლომდე ნახულია ჩვეულებრივი ყურებით
   onWatched?: () => void;
+  // შუაში დიდი "დაკვრის" ღილაკის დამალვა (დაკვრა მხოლოდ მართვის პანელიდან / ვიდეოზე დაჭერით)
+  hideCenterPlay?: boolean;
 };
 
 type Btn = React.ButtonHTMLAttributes<HTMLButtonElement>;
@@ -36,7 +38,7 @@ function IconButton(props: Btn) {
 
 const svg = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": true } as const;
 
-export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefresh, onWatched }: Props) {
+export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefresh, onWatched, hideCenterPlay }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -309,7 +311,7 @@ export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefr
           <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-brand" />
         </div>
       )}
-      {!failed && !waiting && !playing && (
+      {!failed && !waiting && !playing && !hideCenterPlay && (
         <button
           type="button"
           aria-label="დაკვრა"

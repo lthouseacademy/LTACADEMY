@@ -6,6 +6,7 @@ import { SITE_NAME, SITE_TAGLINE } from "@/lib/config";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 import { loadCourseStates, type Resume } from "@/lib/resume";
+import PromoVideoStored from "@/components/PromoVideo";
 import { parsePromoVideo } from "@/lib/video";
 
 type Course = {
@@ -16,7 +17,11 @@ type Course = {
   promo_video_url?: string | null;
 };
 
-function PromoVideo({ url, title }: { url: string | null | undefined; title: string }) {
+function PromoVideo({ courseId, url, title }: { courseId: string; url: string | null | undefined; title: string }) {
+  // B2-ზე ატვირთული ფაილის გზა (http-ის გარეშე), მაგ. LTAcademy/promo/sql.mp4
+  if (url && url.trim() !== "" && !/^https?:\/\//i.test(url.trim())) {
+    return <PromoVideoStored courseId={courseId} title={title} />;
+  }
   const video = parsePromoVideo(url);
   const box = "aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black";
 
@@ -105,7 +110,7 @@ function GuestHome({
           return (
             <section key={c.id} className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
               <div className={videoOnRight ? "lg:order-2" : "lg:order-1"}>
-                <PromoVideo url={c.promo_video_url} title={c.title} />
+                <PromoVideo courseId={c.id} url={c.promo_video_url} title={c.title} />
               </div>
               <div className={videoOnRight ? "lg:order-1" : "lg:order-2"}>
                 <h2 className="text-3xl font-bold text-brand">{c.title}</h2>

@@ -103,11 +103,11 @@ function CourseForm({ course, onMsg, onReload }: Common & { course: Course }) {
       <Label text="აღწერა">
         <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
       </Label>
-      <Label text="ვიდეოს ბმული მთავარი გვერდისთვის (Google Drive, YouTube...) — ჩანს რეგისტრაციამდე">
+      <Label text="ვიდეო მთავარი გვერდისთვის — B2 ფაილის გზა (მაგ. LTAcademy/promo/sql.mp4) ან ბმული (YouTube, Google Drive). ჩანს რეგისტრაციამდეც">
         <input
           value={promoVideo}
           onChange={(e) => setPromoVideo(e.target.value)}
-          placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+          placeholder="LTAcademy/promo/sql.mp4"
           className={inputCls}
         />
       </Label>
