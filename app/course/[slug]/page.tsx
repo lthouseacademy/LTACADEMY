@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
+import { loadCompleted, readCachedCompleted } from "@/lib/progress";
 
 type Lesson = { id: string; title: string; sort_order: number };
 type Module = {
@@ -23,6 +24,7 @@ function CourseContent() {
   const { user, loading } = useUser();
   const [course, setCourse] = useState<Course | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (loading) return;
@@ -53,7 +55,10 @@ function CourseContent() {
 
       const modules = [...(data.modules as Module[])].sort((a, b) => a.sort_order - b.sort_order);
       modules.forEach((m) => m.lessons?.sort((a, b) => a.sort_order - b.sort_order));
+      const lessonIds = modules.flatMap((m) => (m.lessons ?? []).map((l) => l.id));
+      setDone(readCachedCompleted(user.id, lessonIds)); // მყისიერად ბრაუზერის ასლიდან
       setCourse({ ...(data as Course), modules });
+      loadCompleted(user.id, lessonIds).then((set) => setDone((prev) => new Set([...set, ...prev])));
     })();
   }, [user, loading, slug, router]);
 
@@ -71,6 +76,9 @@ function CourseContent() {
       <div className="mt-10 space-y-4">
         {course.modules.map((m) => {
           const open = m.is_free;
+          const total = m.lessons?.length ?? 0;
+          const doneN = (m.lessons ?? []).filter((l) => done.has(l.id)).length;
+          const pct = total ? Math.round((doneN / total) * 100) : 0;
           return (
             <div
               key={m.id}
@@ -92,13 +100,35 @@ function CourseContent() {
                 </span>
               </div>
 
+              {open && total > 0 && (
+                <div className="mt-4">
+                  <div className="flex justify-between text-xs text-white/60">
+                    <span>
+                      გავლილია {doneN} / {total}
+                    </span>
+                    <span className="font-semibold text-brand">{pct}%</span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )}
+
               {open && (
                 <ul className="mt-4 space-y-2 border-t border-white/10 pt-4 text-white/80">
                   {m.lessons?.length ? (
                     m.lessons.map((l, i) => (
                       <li key={l.id}>
-                        <Link href={`/lesson/${l.id}`} className="hover:text-brand">
-                          {i + 1}. {l.title}
+                        <Link
+                          href={`/lesson/${l.id}`}
+                          className={done.has(l.id) ? "text-white/60 hover:text-brand" : "hover:text-brand"}
+                        >
+                          {done.has(l.id) ? (
+                            <span className="mr-1 inline-block w-5 font-bold text-brand">✓</span>
+                          ) : (
+                            <span className="mr-1">{i + 1}.</span>
+                          )}{" "}
+                          {l.title}
                         </Link>
                       </li>
                     ))
