@@ -8,13 +8,14 @@ import { useUser } from "@/lib/useUser";
 import SecureVideo from "@/components/SecureVideo";
 import VideoPlayer from "@/components/VideoPlayer";
 import { parseVideo } from "@/lib/video";
+import { trackLesson } from "@/lib/resume";
 import { loadCompleted, markCompleted, readCachedCompleted, unmarkCompleted } from "@/lib/progress";
 
 type Sibling = { id: string; title: string; sort_order: number };
 type Data = {
   lesson: { id: string; title: string; description: string | null; video_url: string | null };
   moduleTitle: string;
-  course: { title: string; slug: string } | null;
+  course: { id: string; title: string; slug: string } | null;
   siblings: Sibling[];
 };
 
@@ -39,7 +40,7 @@ function LessonContent() {
     (async () => {
       const { data: l, error } = await supabase
         .from("lessons")
-        .select("id,title,description,video_url,module_id,modules(id,title,courses(title,slug))")
+        .select("id,title,description,video_url,module_id,modules(id,title,courses(id,title,slug))")
         .eq("id", id)
         .maybeSingle();
       if (cancelled) return;
@@ -70,9 +71,12 @@ function LessonContent() {
           video_url: l.video_url,
         },
         moduleTitle: mod?.title ?? "",
-        course: course ? { title: course.title, slug: course.slug } : null,
+        course: course ? { id: course.id, title: course.title, slug: course.slug } : null,
         siblings: (sib ?? []) as Sibling[],
       });
+
+      // ბაზაში ვინახავთ, სადამდე მივიდა მომხმარებელი ამ კურსში (სხვა მოწყობილობიდან გასაგრძელებლად)
+      if (course?.id) trackLesson(uid, course.id, l.id);
     })();
 
     return () => {
