@@ -6,16 +6,125 @@ import { SITE_NAME, SITE_TAGLINE } from "@/lib/config";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 import { loadCourseStates, type Resume } from "@/lib/resume";
+import { parsePromoVideo } from "@/lib/video";
 
 type Course = {
   id: string;
   title: string;
   slug: string;
   description: string | null;
+  promo_video_url?: string | null;
 };
 
+function PromoVideo({ url, title }: { url: string | null | undefined; title: string }) {
+  const video = parsePromoVideo(url);
+  const box = "aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black";
+
+  if (video?.kind === "drive" || video?.kind === "youtube" || video?.kind === "vimeo") {
+    return (
+      <div className={box}>
+        <iframe
+          src={video.src}
+          title={title}
+          className="h-full w-full"
+          loading="lazy"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+    );
+  }
+  if (video?.kind === "file") {
+    return (
+      <div className={box}>
+        <video src={video.src} controls playsInline preload="metadata" className="h-full w-full" />
+      </div>
+    );
+  }
+  if (video?.kind === "link") {
+    return (
+      <div className={`${box} flex items-center justify-center`}>
+        <a
+          href={video.src}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
+        >
+          ვიდეოს ნახვა
+        </a>
+      </div>
+    );
+  }
+  return (
+    <div className={`${box} flex items-center justify-center bg-surface text-white/50`}>
+      ვიდეო მალე დაემატება
+    </div>
+  );
+}
+
+// რეგისტრაციამდე: თითო კურსი ცალკე რიგად, ვიდეო და ტექსტი მონაცვლეობით (მარჯვნივ / მარცხნივ)
+function GuestHome({
+  courses,
+  error,
+}: {
+  courses: Course[] | null;
+  error: string | null;
+}) {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12">
+      <section className="mb-16 text-center">
+        <h1 className="text-4xl font-bold sm:text-5xl">
+          კეთილი იყოს შენი მობრძანება <span className="text-brand">{SITE_NAME}</span>-ში
+        </h1>
+        <p className="mx-auto mt-4 max-w-2xl text-lg text-white/70">{SITE_TAGLINE}</p>
+        <div className="mt-8 flex justify-center gap-3">
+          <Link
+            href="/register"
+            className="rounded-lg bg-brand px-6 py-3 font-semibold text-black hover:opacity-90"
+          >
+            რეგისტრაცია
+          </Link>
+          <Link href="/login" className="rounded-lg border border-white/20 px-6 py-3 hover:bg-white/10">
+            შესვლა
+          </Link>
+        </div>
+      </section>
+
+      {error && <p className="text-red-400">კურსების ჩატვირთვა ვერ მოხერხდა: {error}</p>}
+      {!error && courses === null && <p className="text-center text-white/60">იტვირთება...</p>}
+      {courses?.length === 0 && <p className="text-center text-white/60">კურსები ჯერ არ დამატებულა.</p>}
+
+      <div className="space-y-16 lg:space-y-24">
+        {courses?.map((c, i) => {
+          const videoOnRight = i % 2 === 0; // 1-ლი: ვიდეო მარჯვნივ, მე-2: მარცხნივ, მე-3: მარჯვნივ...
+          return (
+            <section key={c.id} className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+              <div className={videoOnRight ? "lg:order-2" : "lg:order-1"}>
+                <PromoVideo url={c.promo_video_url} title={c.title} />
+              </div>
+              <div className={videoOnRight ? "lg:order-1" : "lg:order-2"}>
+                <h2 className="text-3xl font-bold text-brand">{c.title}</h2>
+                {c.description && (
+                  <p className="mt-4 whitespace-pre-line text-lg text-white/70">{c.description}</p>
+                )}
+                <Link
+                  href={`/register?next=/course/${c.slug}`}
+                  className="mt-8 inline-block rounded-lg bg-brand px-6 py-3 font-semibold text-black hover:opacity-90"
+                >
+                  დაწყება უფასოდ
+                </Link>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
-  const { user } = useUser();
+  const { user, loading } = useUser();
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [states, setStates] = useState<Map<string, Resume> | null>(null);
@@ -34,16 +143,34 @@ export default function Home() {
   }, [uid]);
 
   useEffect(() => {
-    supabase
-      .from("courses")
-      .select("id,title,slug,description")
-      .eq("is_published", true)
-      .order("sort_order")
-      .then(({ data, error }) => {
-        if (error) setError(error.message);
-        else setCourses(data ?? []);
-      });
+    let cancelled = false;
+    async function load() {
+      let res = await supabase
+        .from("courses")
+        .select("id,title,slug,description,promo_video_url")
+        .eq("is_published", true)
+        .order("sort_order");
+      // თუ promo_video_url სვეტი ბაზაში ჯერ არ არის (SQL არ გაუშვიათ), ძველი ველებით ვტვირთავთ
+      if (res.error) {
+        res = (await supabase
+          .from("courses")
+          .select("id,title,slug,description")
+          .eq("is_published", true)
+          .order("sort_order")) as typeof res;
+      }
+      if (cancelled) return;
+      if (res.error) setError(res.error.message);
+      else setCourses((res.data ?? []) as Course[]);
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // ავტორიზაციის შემოწმებისას არაფერს ვაჩვენებთ, რომ სტუმრის გვერდი წამით არ აციმციმდეს
+  if (loading) return <div className="min-h-[60vh]" />;
+  if (!user) return <GuestHome courses={courses} error={error} />;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
@@ -52,22 +179,6 @@ export default function Home() {
           კეთილი იყოს შენი მობრძანება <span className="text-brand">{SITE_NAME}</span>-ში
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-white/70">{SITE_TAGLINE}</p>
-        {!user && (
-          <div className="mt-8 flex justify-center gap-3">
-            <Link
-              href="/register"
-              className="rounded-lg bg-brand px-6 py-3 font-semibold text-black hover:opacity-90"
-            >
-              რეგისტრაცია
-            </Link>
-            <Link
-              href="/login"
-              className="rounded-lg border border-white/20 px-6 py-3 hover:bg-white/10"
-            >
-              შესვლა
-            </Link>
-          </div>
-        )}
       </section>
 
       <section>
@@ -79,15 +190,12 @@ export default function Home() {
 
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {courses?.map((c) => {
-            const st = user ? states?.get(c.id) : undefined;
-            const pending = !!user && states === null;
+            const st = states?.get(c.id);
+            const pending = states === null;
             let href = `/course/${c.slug}`;
             let label = "დაწყება";
             let cls = "bg-brand text-black hover:opacity-90";
-            if (!user) {
-              href = `/register?next=/course/${c.slug}`;
-              label = "დაწყება უფასოდ";
-            } else if (pending) {
+            if (pending) {
               label = "...";
               cls = "bg-brand/50 text-black";
             } else if (st?.state === "done") {

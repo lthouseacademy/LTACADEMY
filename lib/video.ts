@@ -45,3 +45,25 @@ export function parseVideo(raw: string | null | undefined): VideoSource {
 
   return { kind: "link", src: u.toString() };
 }
+
+// მთავარი გვერდის (სტუმრებისთვის) კურსის ვიდეო: Google Drive-ის ბმული ან ნებისმიერი ის, რასაც parseVideo ცნობს.
+export function parsePromoVideo(raw: string | null | undefined): VideoSource | { kind: "drive"; src: string } {
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+
+  if (u.hostname === "drive.google.com") {
+    const id = u.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/)?.[1] ?? u.searchParams.get("id");
+    if (id && /^[A-Za-z0-9_-]{10,}$/.test(id)) {
+      return { kind: "drive", src: `https://drive.google.com/file/d/${id}/preview` };
+    }
+    return null;
+  }
+
+  return parseVideo(raw);
+}

@@ -42,6 +42,7 @@ type Course = {
   title: string;
   slug: string;
   description: string | null;
+  promo_video_url?: string | null;
   is_published: boolean;
   sort_order: number;
   modules: Mod[];
@@ -53,6 +54,7 @@ function CourseForm({ course, onMsg, onReload }: Common & { course: Course }) {
   const [title, setTitle] = useState(course.title);
   const [slug, setSlug] = useState(course.slug);
   const [description, setDescription] = useState(course.description ?? "");
+  const [promoVideo, setPromoVideo] = useState(course.promo_video_url ?? "");
   const [sortOrder, setSortOrder] = useState(course.sort_order);
   const [published, setPublished] = useState(course.is_published);
   const [busy, setBusy] = useState(false);
@@ -68,6 +70,7 @@ function CourseForm({ course, onMsg, onReload }: Common & { course: Course }) {
         title: title.trim(),
         slug,
         description: description.trim() || null,
+        promo_video_url: promoVideo.trim() || null,
         sort_order: sortOrder,
         is_published: published,
       })
@@ -99,6 +102,14 @@ function CourseForm({ course, onMsg, onReload }: Common & { course: Course }) {
       </div>
       <Label text="აღწერა">
         <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
+      </Label>
+      <Label text="ვიდეოს ბმული მთავარი გვერდისთვის (Google Drive, YouTube...) — ჩანს რეგისტრაციამდე">
+        <input
+          value={promoVideo}
+          onChange={(e) => setPromoVideo(e.target.value)}
+          placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+          className={inputCls}
+        />
       </Label>
       <Check checked={published} onChange={setPublished} text="გამოქვეყნებულია (ყველას ჩანს)" />
       <button disabled={busy} className={btnPrimary}>
