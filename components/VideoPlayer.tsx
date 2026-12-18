@@ -19,6 +19,8 @@ type Props = {
   storageKey?: string;
   // ბმულის ვადის გასვლისას ახალ ბმულს ითხოვს
   onRefresh?: () => Promise<string | null>;
+  // გამოიძახება, როცა ვიდეო (თითქმის) ბოლომდე ნახულია ჩვეულებრივი ყურებით
+  onWatched?: () => void;
 };
 
 type Btn = React.ButtonHTMLAttributes<HTMLButtonElement>;
@@ -34,13 +36,16 @@ function IconButton(props: Btn) {
 
 const svg = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": true } as const;
 
-export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefresh }: Props) {
+export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefresh, onWatched }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSeek = useRef<{ t: number; play: boolean } | null>(null);
   const lastRefresh = useRef(-Infinity);
   const lastSaved = useRef(0);
+  const lastT = useRef(0);
+  const maxNatural = useRef(0);
+  const watchedFired = useRef(false);
 
   const [src, setSrc] = useState(initialSrc);
   const [playing, setPlaying] = useState(false);
@@ -167,10 +172,23 @@ export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefr
     }
   }
 
+  function fireWatched() {
+    if (watchedFired.current) return;
+    watchedFired.current = true;
+    onWatched?.();
+  }
+
   function onTimeUpdate() {
     const v = videoRef.current;
     if (!v) return;
     setCurrent(v.currentTime);
+    // ბუნებრივი ყურება (გადახვევის გარეშე) ითვლება მხოლოდ
+    const delta = v.currentTime - lastT.current;
+    lastT.current = v.currentTime;
+    if (!v.seeking && delta > 0 && delta < 2) {
+      maxNatural.current = Math.max(maxNatural.current, v.currentTime);
+      if (v.duration > 0 && maxNatural.current / v.duration >= 0.95) fireWatched();
+    }
     if (v.buffered.length > 0) setBuffered(v.buffered.end(v.buffered.length - 1));
     if (v.currentTime - lastSaved.current > 5 || v.currentTime < lastSaved.current) {
       lastSaved.current = v.currentTime;
@@ -275,7 +293,9 @@ export default function VideoPlayer({ src: initialSrc, title, storageKey, onRefr
           setShowControls(true);
           savePos(e.currentTarget.currentTime);
         }}
-        onEnded={() => {
+        onEnded={(e) => {
+          const d = e.currentTarget.duration;
+          if (d > 0 && maxNatural.current / d >= 0.9) fireWatched();
           setPlaying(false);
           setShowControls(true);
           savePos(0);

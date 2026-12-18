@@ -8,15 +8,11 @@ import { useUser } from "@/lib/useUser";
 import SecureVideo from "@/components/SecureVideo";
 import VideoPlayer from "@/components/VideoPlayer";
 import { parseVideo } from "@/lib/video";
+import { loadCompleted, markCompleted } from "@/lib/progress";
 
 type Sibling = { id: string; title: string; sort_order: number };
 type Data = {
-  lesson: {
-    id: string;
-    title: string;
-    description: string | null;
-    video_url: string | null;
-  };
+  lesson: { id: string; title: string; description: string | null; video_url: string | null };
   moduleTitle: string;
   course: { title: string; slug: string } | null;
   siblings: Sibling[];
@@ -29,6 +25,8 @@ function LessonContent() {
   const uid = user?.id;
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [watchedId, setWatchedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -41,9 +39,7 @@ function LessonContent() {
     (async () => {
       const { data: l, error } = await supabase
         .from("lessons")
-        .select(
-          "id,title,description,video_url,module_id,modules(id,title,courses(title,slug))",
-        )
+        .select("id,title,description,video_url,module_id,modules(id,title,courses(title,slug))")
         .eq("id", id)
         .maybeSingle();
       if (cancelled) return;
@@ -53,9 +49,7 @@ function LessonContent() {
       }
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const mod: any = Array.isArray(l.modules) ? l.modules[0] : l.modules;
-      const course: any = Array.isArray(mod?.courses)
-        ? mod.courses[0]
-        : mod?.courses;
+      const course: any = Array.isArray(mod?.courses) ? mod.courses[0] : mod?.courses;
       /* eslint-enable @typescript-eslint/no-explicit-any */
 
       const { data: sib } = await supabase
@@ -84,6 +78,19 @@ function LessonContent() {
     };
   }, [uid, loading, id, router]);
 
+  // გავლილი გაკვეთილების ჩატვირთვა ამ მოდულისთვის
+  const siblingKey = data?.siblings.map((s) => s.id).join(",") ?? "";
+  useEffect(() => {
+    if (!uid || !siblingKey) return;
+    let cancelled = false;
+    loadCompleted(uid, siblingKey.split(",")).then((set) => {
+      if (!cancelled) setDone(set);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, siblingKey]);
+
   if (error) return <p className="p-8 text-center text-red-400">{error}</p>;
   if (!data || data.lesson.id !== id) {
     return <p className="p-8 text-center text-white/60">იტვირთება...</p>;
@@ -99,6 +106,18 @@ function LessonContent() {
   const prev = idx > 0 ? siblings[idx - 1] : null;
   const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
 
+  // ფაილური ვიდეოს შემთხვევაში ჯერ ბოლომდე უნდა ნახოს; YouTube/Vimeo/ბმულზე ყურების თვალყურის დევნება შეუძლებელია
+  const needsWatch = isStored || video?.kind === "file";
+  const canComplete = !needsWatch || watchedId === lesson.id || done.has(lesson.id);
+  const doneCount = siblings.filter((s) => done.has(s.id)).length;
+  const percent = siblings.length ? Math.round((doneCount / siblings.length) * 100) : 0;
+
+  function complete() {
+    if (!uid || !canComplete || done.has(lesson.id)) return;
+    setDone((prevSet) => new Set(prevSet).add(lesson.id));
+    markCompleted(uid, lesson.id);
+  }
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-12">
       <Link
@@ -107,54 +126,70 @@ function LessonContent() {
       >
         ← {course ? course.title : "ყველა კურსი"}
       </Link>
-      {moduleTitle && (
-        <p className="mt-4 text-sm text-white/50">{moduleTitle}</p>
-      )}
-      <h1 className="mt-1 text-3xl font-bold text-brand">{lesson.title}</h1>
-
-      {hasVideo && (
-        <div className="mt-6">
-          {isStored ? (
-            <SecureVideo
-              key={lesson.id}
-              lessonId={lesson.id}
-              title={lesson.title}
-            />
-          ) : video?.kind === "youtube" || video?.kind === "vimeo" ? (
-            <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
-              <iframe
-                src={video.src}
-                title={lesson.title}
-                className="h-full w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
+      <div className="text-center">
+        {moduleTitle && <p className="mt-4 text-sm text-white/50">{moduleTitle}</p>}
+        <h1 className="mt-1 text-3xl font-bold text-brand">{lesson.title}</h1>
+        {siblings.length > 0 && (
+          <div className="mx-auto mt-4 max-w-sm">
+            <div className="flex justify-between text-xs text-white/60">
+              <span>
+                გავლილია {doneCount} / {siblings.length}
+              </span>
+              <span className="font-semibold text-brand">{percent}%</span>
+            </div>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-brand transition-all duration-500"
+                style={{ width: `${percent}%` }}
               />
             </div>
-          ) : video?.kind === "file" ? (
-            <VideoPlayer
-              key={lesson.id}
+          </div>
+        )}
+      </div>
+
+      {hasVideo && (
+      <div className="mt-6">
+        {isStored ? (
+          <SecureVideo
+            key={lesson.id}
+            lessonId={lesson.id}
+            title={lesson.title}
+            onWatched={() => setWatchedId(lesson.id)}
+          />
+        ) : video?.kind === "youtube" || video?.kind === "vimeo" ? (
+          <div className="aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+            <iframe
               src={video.src}
               title={lesson.title}
-              storageKey={lesson.id}
+              className="h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
             />
-          ) : video?.kind === "link" ? (
-            <a
-              href={video.src}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
-            >
-              ვიდეოს გახსნა ახალ ფანჯარაში
-            </a>
-          ) : null}
-        </div>
+          </div>
+        ) : video?.kind === "file" ? (
+          <VideoPlayer
+            key={lesson.id}
+            src={video.src}
+            title={lesson.title}
+            storageKey={lesson.id}
+            onWatched={() => setWatchedId(lesson.id)}
+          />
+        ) : video?.kind === "link" ? (
+          <a
+            href={video.src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block rounded-lg bg-brand px-5 py-3 font-semibold text-black hover:opacity-90"
+          >
+            ვიდეოს გახსნა ახალ ფანჯარაში
+          </a>
+        ) : null}
+      </div>
       )}
 
       {lesson.description && (
-        <p className="mt-6 whitespace-pre-line text-white/80">
-          {lesson.description}
-        </p>
+        <p className="mt-6 whitespace-pre-line text-white/80">{lesson.description}</p>
       )}
 
       <div className="mt-8 flex justify-between gap-3">
@@ -168,12 +203,21 @@ function LessonContent() {
         ) : (
           <span />
         )}
-        {next && (
+        {next ? (
           <Link
             href={`/lesson/${next.id}`}
+            onClick={complete}
             className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-black hover:opacity-90"
           >
             შემდეგი →
+          </Link>
+        ) : (
+          <Link
+            href={course ? `/course/${course.slug}` : "/"}
+            onClick={complete}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-black hover:opacity-90"
+          >
+            დასრულება ✓
           </Link>
         )}
       </div>
@@ -186,13 +230,14 @@ function LessonContent() {
               <li key={s.id}>
                 <Link
                   href={`/lesson/${s.id}`}
-                  className={
-                    s.id === lesson.id
-                      ? "text-brand"
-                      : "text-white/80 hover:text-brand"
-                  }
+                  className={s.id === lesson.id ? "text-brand" : "text-white/80 hover:text-brand"}
                 >
-                  {i + 1}. {s.title}
+                  {done.has(s.id) ? (
+                    <span className="mr-1 inline-block w-5 font-bold text-brand">✓</span>
+                  ) : (
+                    <span className="mr-1">{i + 1}.</span>
+                  )}{" "}
+                  <span className={done.has(s.id) && s.id !== lesson.id ? "text-white/60" : ""}>{s.title}</span>
                 </Link>
               </li>
             ))}
@@ -205,9 +250,7 @@ function LessonContent() {
 
 export default function LessonPage() {
   return (
-    <Suspense
-      fallback={<p className="p-8 text-center text-white/60">იტვირთება...</p>}
-    >
+    <Suspense fallback={<p className="p-8 text-center text-white/60">იტვირთება...</p>}>
       <LessonContent />
     </Suspense>
   );

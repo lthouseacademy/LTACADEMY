@@ -5,7 +5,15 @@ import { supabase } from "@/lib/supabase";
 import VideoPlayer from "./VideoPlayer";
 
 // ვიდეო პირად B2 bucket-იდან: ბმულს სერვერი აძლევს მხოლოდ იმას, ვისაც გაკვეთილზე წვდომა აქვს.
-export default function SecureVideo({ lessonId, title }: { lessonId: string; title: string }) {
+export default function SecureVideo({
+  lessonId,
+  title,
+  onWatched,
+}: {
+  lessonId: string;
+  title: string;
+  onWatched?: () => void;
+}) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -52,5 +60,5 @@ export default function SecureVideo({ lessonId, title }: { lessonId: string; tit
       </div>
     );
   }
-  return <VideoPlayer src={src} title={title} storageKey={lessonId} onRefresh={fetchUrl} />;
+  return <VideoPlayer src={src} title={title} storageKey={lessonId} onRefresh={fetchUrl} onWatched={onWatched} />;
 }
