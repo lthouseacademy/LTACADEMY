@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const inputCls =
@@ -58,5 +59,21 @@ export function Check({
       />
       {text}
     </label>
+  );
+}
+
+export function AdminNav({ active }: { active: "courses" | "users" }) {
+  const base = "rounded-lg px-4 py-2 text-sm font-semibold";
+  const on = "bg-brand text-black";
+  const off = "border border-white/20 hover:bg-white/10";
+  return (
+    <nav className="mb-6 flex gap-2">
+      <Link href="/admin" className={`${base} ${active === "courses" ? on : off}`}>
+        კურსები
+      </Link>
+      <Link href="/admin/users" className={`${base} ${active === "users" ? on : off}`}>
+        მომხმარებლები
+      </Link>
+    </nav>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import AdminGuard from "@/components/AdminGuard";
 import {
+  AdminNav,
   Banner,
   Label,
   SLUG_HINT,
@@ -103,6 +104,7 @@ function CoursesAdmin() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12">
+      <AdminNav active="courses" />
       <h1 className="mb-6 text-3xl font-bold">ადმინი: კურსები</h1>
       <Banner msg={msg} />
 
